@@ -26,7 +26,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import mx.edu.utez.wallet.core.*
 import mx.edu.utez.wallet.security.BiometricAccess
 import mx.edu.utez.wallet.ui.*
@@ -39,6 +41,15 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { WalletTheme { WalletApp(this) } }
+    }
+    override fun onResume() {
+        super.onResume()
+        NfcGuard.hold(this)
+    }
+    // Cubre el caso de encender el NFC o cerrar una ventana sin salir de la app.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) NfcGuard.hold(this)
     }
 }
 
@@ -56,6 +67,9 @@ class MainActivity : FragmentActivity() {
     var productEdit by remember(user?.id) { mutableStateOf<Product?>(null) }
     var productDelete by remember(user?.id) { mutableStateOf<Product?>(null) }
     var scanning by remember(user?.id) { mutableStateOf(false) }
+    var readingSticker by remember(user?.id) { mutableStateOf(false) }
+    var newTerminal by remember(user?.id) { mutableStateOf(false) }
+    var scanningTerminal by remember(user?.id) { mutableStateOf(false) }
     var pendingCamera by rememberSaveable { mutableStateOf("") }
     val biometric = remember(activity) { BiometricAccess(activity.applicationContext) }
     var biometricRevision by remember { mutableIntStateOf(0) }
@@ -75,6 +89,7 @@ class MainActivity : FragmentActivity() {
     fun openCamera(kind: String) {
         when (kind) {
             "SCAN" -> if (user?.role == Role.ADMINISTRADOR) scanning = true
+            "TERMINAL" -> if (user?.role == Role.ALUMNO) scanningTerminal = true
             "PHOTO" -> if (user?.role == Role.ALUMNO) try {
                 camera.launch(null)
             } catch (_: android.content.ActivityNotFoundException) {
@@ -116,10 +131,25 @@ class MainActivity : FragmentActivity() {
             })
         }
     }
+    // El pago se confirma con huella; sin biometría disponible basta el botón de confirmación.
+    fun confirmPayment(amountCents: Long, pay: () -> Unit) {
+        if (!biometric.availability().first) { pay(); return }
+        if (biometricPromptOpen) return
+        biometricPromptOpen = true
+        biometric.confirm(activity, "Confirmar pago de ${money(amountCents)}", {
+            biometricPromptOpen = false; pay()
+        }, { message -> biometricPromptOpen = false; vm.notify(message) })
+    }
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) capability = biometric.availability() }
         activity.lifecycle.addObserver(observer)
         onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+    // Mientras la app está en pantalla, consulta cambios cada 3 segundos.
+    LaunchedEffect(user?.id) {
+        if (user != null) activity.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { delay(3000); vm.sync() }
+        }
     }
     LaunchedEffect(state.biometricInvalid) {
         if (state.biometricInvalid) { clearBiometric(); vm.clearBiometricInvalid() }
@@ -162,7 +192,7 @@ class MainActivity : FragmentActivity() {
         bottomBar = {
             if (user != null && !user.mustChangePassword) {
                 val labels = if(user.role == Role.ALUMNO) listOf("Inicio", "Cafetería", "Historial", "Perfil")
-                    else listOf("Alumnos", "Terminal", "Catálogo", "Perfil")
+                    else listOf("Alumnos", "Terminales", "Catálogo", "Perfil")
                 val icons = if(user.role == Role.ALUMNO) listOf(Icons.Outlined.Home, Icons.Outlined.Restaurant, Icons.Outlined.ReceiptLong, Icons.Outlined.Person)
                     else listOf(Icons.Outlined.People, Icons.Outlined.QrCodeScanner, Icons.Outlined.Restaurant, Icons.Outlined.Person)
                 NavigationBar(containerColor = Slate, tonalElevation = 0.dp) {
@@ -181,14 +211,14 @@ class MainActivity : FragmentActivity() {
                     TextButton({ vm.logout() }, enabled = !state.busy) { Text("Cerrar sesión") }
                 }
                 user.role == Role.ALUMNO -> when(tab) {
-                    0 -> HomeScreen(state, vm, { tab = 1 }, { tab = 2 }, { topup = true })
-                    1 -> ShopScreen(state, vm)
+                    0 -> HomeScreen(state, vm, { tab = 1 }, { tab = 2 }, { topup = true }, { readingSticker = true })
+                    1 -> ShopScreen(state, vm) { readingSticker = true }
                     2 -> HistoryScreen(state, vm)
                     else -> profile()
                 }
                 else -> when(tab) {
                     0 -> StudentsScreen(state, vm, { editing = it; editOpen = true }, { deleting = it }, { resetting = it })
-                    1 -> TerminalScreen(state, vm) { requestCamera("SCAN") }
+                    1 -> TerminalScreen(state, vm, { requestCamera("SCAN") }) { newTerminal = true }
                     2 -> AdminCatalogScreen(state, vm, { productEdit = it; productOpen = true }, { productDelete = it })
                     else -> profile()
                 }
@@ -220,6 +250,15 @@ class MainActivity : FragmentActivity() {
         }
         if(scanning && user.role == Role.ADMINISTRADOR) QrScanner({ code -> scanning = false; vm.inspect(code) }, { scanning = false })
         state.qr?.let { QrDialog(it, state, vm) }
+        state.accessApproved?.let { AccessResultScreen(true, "Pase", "${user.name}\n${it.title}\n${date(it.timestamp)}", vm::closeAccessResult) }
+        if(readingSticker && user.role == Role.ALUMNO) NfcReadDialog({ code -> readingSticker = false; vm.tap(code) },
+            { readingSticker = false; requestCamera("TERMINAL") }, { readingSticker = false })
+        if(scanningTerminal && user.role == Role.ALUMNO) QrScanner({ code -> scanningTerminal = false; vm.tap(code) }, { scanningTerminal = false })
+        state.tap?.let { TapDialog(it, state, vm, ::confirmPayment) }
+        state.tapDenied?.let { AccessResultScreen(false, "Acceso denegado", it, vm::closeTap) }
+        if(newTerminal) NewTerminalDialog(state, vm) { newTerminal = false }
+        state.stickerTerminal?.let { TerminalStickerDialog(it, state, vm) }
+        state.chargeTerminal?.let { ChargeDialog(it, state, vm) }
         state.receipt?.let { ReceiptDialog(it, vm::dismissReceipt) }
     }
 }

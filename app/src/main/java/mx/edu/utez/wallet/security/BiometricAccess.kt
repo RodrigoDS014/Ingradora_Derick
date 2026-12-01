@@ -75,6 +75,17 @@ class BiometricAccess(private val context: Context) {
             .setNegativeButtonText("Cancelar").build()
         requireNotNull(prompt).authenticate(info, BiometricPrompt.CryptoObject(cipher))
     }
+    /** Pide la huella para autorizar una acción; no descifra ni guarda nada. */
+    fun confirm(activity: FragmentActivity, title: String, success: () -> Unit, failure: (String) -> Unit) {
+        prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = success()
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = failure("Pago no confirmado: $errString")
+        })
+        requireNotNull(prompt).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title)
+            .setSubtitle("UTEZ Wallet · biometría del dispositivo")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText("Cancelar").build())
+    }
     fun enroll(activity: FragmentActivity, binding: BiometricBinding, success: () -> Unit, failure: (String) -> Unit) {
         val alias = "utez_wallet_biometric_${UUID.randomUUID()}"
         try {

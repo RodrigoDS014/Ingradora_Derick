@@ -1,0 +1,29 @@
+$kind: http-request
+name: '36 grabar sticker entrada'
+order: 36000
+method: PUT
+url: '{{baseUrl}}/admin/terminals/entrada-principal/sticker'
+headers:
+  - key: Content-Type
+    value: 'application/json'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{adminToken}}'
+body:
+  type: json
+  content: |-
+    {"code":"{{entranceCode}}"}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      const random = Array.from({length: 43}, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      pm.collectionVariables.set('entranceCode', 'utez-term:' + random);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      pm.test("Terminal con sticker", () => pm.expect(pm.response.json().hasSticker).to.eql(true));

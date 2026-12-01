@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: UTEZ Student Wallet API
   version: 0.2.0
-  description: Prototipo escolar. Dinero en centavos MXN. NFC y Oracle aún no integrados.
+  description: Prototipo escolar. Dinero en centavos MXN. Servidor Spring Boot con PostgreSQL; acceso con stickers NFC.
 servers:
   - url: http://localhost:8080/api/v1
 security:
@@ -353,6 +353,48 @@ paths:
             application/json:
               schema: {type: array, items: {$ref: '#/components/schemas/Movement'}}
         default: {$ref: '#/components/responses/Error'}
+  /admin/qr/decode:
+    post:
+      operationId: leerQrDeImagen
+      summary: Administrador envía una foto y recibe el texto del QR, si lo hay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imageBase64]
+              properties:
+                imageBase64: {type: string, format: byte, maxLength: 2000000}
+      responses:
+        '200':
+          description: code es nulo si no se encontró un QR
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: {type: string, nullable: true}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/movements:
+    get:
+      operationId: actividadReciente
+      summary: Administrador consulta los últimos 50 movimientos de todos los alumnos
+      responses:
+        '200':
+          description: Del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [movement, studentName, username]
+                  properties:
+                    movement: {$ref: '#/components/schemas/Movement'}
+                    studentName: {type: string}
+                    username: {type: string}
+        default: {$ref: '#/components/responses/Error'}
   /admin/audit:
     get:
       operationId: verAuditoria
@@ -416,6 +458,142 @@ paths:
         '204':
           description: Operación completada
         default: {$ref: '#/components/responses/Error'}
+  /terminals/tap:
+    post:
+      operationId: acercarCelular
+      summary: Alumno lee el sticker de una terminal
+      requestBody: {$ref: '#/components/requestBodies/Sticker'}
+      responses:
+        '200':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TapResult'}
+        default: {$ref: '#/components/responses/Error'}
+  /terminals/charges/{id}/pay:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: pagarCobro
+      summary: Alumno paga el cobro de la caja que leyó
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {$ref: '#/components/requestBodies/Sticker'}
+      responses:
+        '200': {$ref: '#/components/responses/Transaction'}
+        default: {$ref: '#/components/responses/Error'}
+  /terminals/pay-cart:
+    post:
+      operationId: pagarCarrito
+      summary: Alumno paga su carrito en la caja que leyó
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, items, expectedAmountCents]
+              properties:
+                code: {type: string, pattern: '^utez-term:[A-Za-z0-9_-]{43}$'}
+                items: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/components/schemas/OrderItem'}}
+                expectedAmountCents: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Transaction'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/terminals/{id}/qr:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: verQrDeTerminal
+      summary: Administrador obtiene el QR fijo de la terminal
+      responses:
+        '200':
+          description: Código e imagen PNG en base64
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [terminal, code, imageBase64]
+                properties:
+                  terminal: {$ref: '#/components/schemas/Terminal'}
+                  code: {type: string}
+                  imageBase64: {type: string, format: byte}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/terminals:
+    get:
+      operationId: listarTerminales
+      summary: Administrador lista torniquetes y cajas
+      responses:
+        '200':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Terminal'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: crearTerminal
+      summary: Administrador crea una terminal
+      requestBody: {$ref: '#/components/requestBodies/NewTerminal'}
+      responses:
+        '201':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Terminal'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/terminals/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    patch:
+      operationId: activarTerminal
+      summary: Activa o desactiva una terminal
+      requestBody: {$ref: '#/components/requestBodies/TerminalActive'}
+      responses:
+        '200':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Terminal'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/terminals/{id}/sticker:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    put:
+      operationId: registrarSticker
+      summary: Registra el sticker de la terminal y reemplaza el anterior
+      requestBody: {$ref: '#/components/requestBodies/Sticker'}
+      responses:
+        '200':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Terminal'}
+        default: {$ref: '#/components/responses/Error'}
+  /admin/terminals/{id}/charge:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: ultimoCobro
+      summary: Último cobro de la caja
+      responses:
+        '200':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {type: object, properties: {charge: {allOf: [{$ref: '#/components/schemas/Charge'}], nullable: true}}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: prepararCobro
+      summary: Prepara un cobro y cancela el pendiente anterior
+      requestBody: {$ref: '#/components/requestBodies/Charge'}
+      responses:
+        '201':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Charge'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: cancelarCobro
+      summary: Cancela el cobro pendiente
+      responses:
+        '204': {description: Operación completada}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: opaque}
@@ -423,6 +601,43 @@ components:
     Id: {name: id, in: path, required: true, schema: {type: string}}
     IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
   requestBodies:
+    Sticker:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties:
+              code: {type: string, pattern: '^utez-term:[A-Za-z0-9_-]{43}$'}
+    NewTerminal:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, kind]
+            properties:
+              name: {type: string, minLength: 3, maxLength: 60}
+              kind: {type: string, enum: [ENTRADA, CAFETERIA]}
+    TerminalActive:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [active]
+            properties:
+              active: {type: boolean}
+    Charge:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items]
+            properties:
+              items: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/components/schemas/OrderItem'}}
     Redeem:
       required: true
       content:
@@ -475,6 +690,35 @@ components:
               code: {type: string}
               message: {type: string}
   schemas:
+    Terminal:
+      type: object
+      required: [id, name, kind, active, hasSticker]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {type: string, enum: [ENTRADA, CAFETERIA]}
+        active: {type: boolean}
+        hasSticker: {type: boolean}
+    Charge:
+      type: object
+      required: [id, terminalId, lines, amountCents, createdAt, status]
+      properties:
+        id: {type: string}
+        terminalId: {type: string}
+        lines: {type: array, items: {$ref: '#/components/schemas/OrderLine'}}
+        amountCents: {type: integer, format: int64, minimum: 1}
+        createdAt: {type: integer, format: int64}
+        status: {type: string, enum: [PENDIENTE, PAGADO, CANCELADO]}
+        studentName: {type: string, nullable: true}
+        movementId: {type: string, nullable: true}
+    TapResult:
+      type: object
+      required: [terminal, studentName]
+      properties:
+        terminal: {$ref: '#/components/schemas/Terminal'}
+        studentName: {type: string}
+        access: {allOf: [{$ref: '#/components/schemas/Movement'}], nullable: true}
+        charge: {allOf: [{$ref: '#/components/schemas/Charge'}], nullable: true}
     Profile:
       type: object
       required: [id, username, name, role, career, email, status, balanceCents, mustChangePassword]
@@ -597,7 +841,7 @@ components:
         actorId: {type: string}
         actorName: {type: string}
         targetId: {type: string}
-        targetType: {type: string, enum: [ALUMNO, PRODUCTO]}
+        targetType: {type: string, enum: [ALUMNO, PRODUCTO, TERMINAL]}
         action: {type: string}
         details: {type: string}
         timestamp: {type: integer, format: int64}

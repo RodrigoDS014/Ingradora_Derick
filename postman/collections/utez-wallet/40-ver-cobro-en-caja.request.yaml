@@ -1,0 +1,23 @@
+$kind: http-request
+name: '40 ver cobro en caja'
+order: 40000
+method: POST
+url: '{{baseUrl}}/terminals/tap'
+headers:
+  - key: Content-Type
+    value: 'application/json'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{studentToken}}'
+body:
+  type: json
+  content: |-
+    {"code":"{{registerCode}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      pm.test("Cobro correcto", () => pm.expect(pm.response.json().charge.id).to.eql(pm.collectionVariables.get("chargeId")));

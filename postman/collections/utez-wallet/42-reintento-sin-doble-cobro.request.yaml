@@ -1,0 +1,25 @@
+$kind: http-request
+name: '42 reintento sin doble cobro'
+order: 42000
+method: POST
+url: '{{baseUrl}}/terminals/charges/{{chargeId}}/pay'
+headers:
+  - key: Content-Type
+    value: 'application/json'
+  - key: Idempotency-Key
+    value: 'nfc-{{chargeId}}'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{studentToken}}'
+body:
+  type: json
+  content: |-
+    {"code":"{{registerCode}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      pm.test("Mismo saldo", () => pm.expect(String(pm.response.json().balanceCents)).to.eql(pm.collectionVariables.get("nfcBalance")));

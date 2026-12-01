@@ -86,5 +86,15 @@ class WalletRepository(private val demoEngine: WalletEngine, private val baseUrl
     suspend fun saveProduct(id: String?, request: ProductRequest): Product = if (id == null)
         operation("POST", "/admin/products", json.encodeToString(request)) { demoEngine.createProduct(token, request) }
         else operation("PUT", "/admin/products/$id", json.encodeToString(request)) { demoEngine.editProduct(token, id, request) }
+    suspend fun terminals(): List<Terminal> = operation("GET", "/admin/terminals") { demoEngine.terminals(token) }
+    suspend fun createTerminal(request: TerminalRequest): Terminal = operation("POST", "/admin/terminals", json.encodeToString(request)) { demoEngine.createTerminal(token, request) }
+    suspend fun linkSticker(id: String, code: String): Terminal = operation("PUT", "/admin/terminals/$id/sticker", json.encodeToString(StickerRequest(code))) { demoEngine.linkSticker(token, id, StickerRequest(code)) }
+    suspend fun terminalActive(id: String, active: Boolean): Terminal = operation("PATCH", "/admin/terminals/$id", json.encodeToString(TerminalActiveRequest(active))) { demoEngine.setTerminalActive(token, id, active) }
+    suspend fun createCharge(id: String, items: List<OrderItem>): Charge = operation("POST", "/admin/terminals/$id/charge", json.encodeToString(ChargeRequest(items))) { demoEngine.createCharge(token, id, ChargeRequest(items)) }
+    suspend fun latestCharge(id: String): ChargeResponse = operation("GET", "/admin/terminals/$id/charge") { demoEngine.latestCharge(token, id) }
+    suspend fun cancelCharge(id: String): Unit = operation("DELETE", "/admin/terminals/$id/charge") { demoEngine.cancelCharge(token, id) }
+    suspend fun tap(code: String): TapResult = operation("POST", "/terminals/tap", json.encodeToString(StickerRequest(code))) { demoEngine.tap(token, StickerRequest(code)) }
+    suspend fun payCharge(id: String, code: String, key: String): TransactionResult = operation("POST", "/terminals/charges/$id/pay", json.encodeToString(StickerRequest(code)), key) { demoEngine.payCharge(token, id, StickerRequest(code), key) }
+    suspend fun payCart(request: CartPaymentRequest, key: String): TransactionResult = operation("POST", "/terminals/pay-cart", json.encodeToString(request), key) { demoEngine.payCart(token, request, key) }
     suspend fun archiveProduct(id: String): Unit = operation("DELETE", "/admin/products/$id") { demoEngine.archiveProduct(token, id) }
 }

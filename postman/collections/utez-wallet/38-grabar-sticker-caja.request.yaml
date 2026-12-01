@@ -1,0 +1,28 @@
+$kind: http-request
+name: '38 grabar sticker caja'
+order: 38000
+method: PUT
+url: '{{baseUrl}}/admin/terminals/caja-cafeteria/sticker'
+headers:
+  - key: Content-Type
+    value: 'application/json'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{adminToken}}'
+body:
+  type: json
+  content: |-
+    {"code":"{{registerCode}}"}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      const random = Array.from({length: 43}, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      pm.collectionVariables.set('registerCode', 'utez-term:' + random);
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));

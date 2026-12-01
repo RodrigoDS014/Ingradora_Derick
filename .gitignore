@@ -17,3 +17,4 @@ local.properties
 *.aab
 *.p12
 *.pem
+.claude/

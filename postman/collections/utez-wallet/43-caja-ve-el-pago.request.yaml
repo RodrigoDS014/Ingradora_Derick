@@ -1,0 +1,16 @@
+$kind: http-request
+name: '43 caja ve el pago'
+order: 43000
+method: GET
+url: '{{baseUrl}}/admin/terminals/caja-cafeteria/charge'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{adminToken}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      pm.test("Pagado", () => pm.expect(pm.response.json().charge.status).to.eql("PAGADO"));

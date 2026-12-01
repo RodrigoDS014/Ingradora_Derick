@@ -1,0 +1,24 @@
+$kind: http-request
+name: '39 preparar cobro'
+order: 39000
+method: POST
+url: '{{baseUrl}}/admin/terminals/caja-cafeteria/charge'
+headers:
+  - key: Content-Type
+    value: 'application/json'
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{adminToken}}'
+body:
+  type: json
+  content: |-
+    {"items":[{"productId":"agua","quantity":1}]}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      pm.test("Cobro pendiente", () => pm.expect(pm.response.json().status).to.eql("PENDIENTE"));
+      pm.collectionVariables.set('chargeId', pm.response.json().id);

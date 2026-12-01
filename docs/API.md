@@ -1,7 +1,18 @@
 # Contrato inicial — UTEZ Wallet v1
 
 Prototipo escolar. Prefijo `/api/v1` salvo `/health`, que vive en la raíz. JSON UTF-8. Importes enteros en centavos MXN.
-Servidor inicial con almacenamiento JSON local; Oracle y NFC físico quedan pendientes.
+Servidor Spring Boot con PostgreSQL.
+
+## Terminales NFC
+
+- Un sticker representa una terminal (`ENTRADA` o `CAFETERIA`). `PUT /admin/terminals/{id}/sticker`
+  registra su código (`utez-term:` y 43 caracteres); solo se guarda el SHA-256.
+- `POST /terminals/tap`: alumno activo. En una entrada registra un movimiento `NFC`; en una caja
+  devuelve el cobro pendiente, si existe. 404 sticker desconocido, 409 terminal desactivada.
+- `POST /admin/terminals/{id}/charge`: prepara un cobro; solo hay uno pendiente por caja y vence
+  en 5 minutos.
+- `POST /terminals/charges/{id}/pay`: requiere el código de esa caja e `Idempotency-Key`; descuenta
+  una sola vez y crea orden, movimiento `NFC_CAJA` y comprobante.
 
 ## Ampliación 0.2
 
@@ -67,7 +78,7 @@ Los tokens de acceso no sirven para pagos. El QR no contiene fotografía ni dato
 La firma y su vencimiento se comprueban con el reloj del servidor; un token consumido no se reutiliza.
 Las órdenes vencen a los 5 minutos. Una orden pagada no se puede volver a aprobar.
 Saldo, movimiento, token consumido y resultado idempotente se guardan como una sola actualización.
-Se permite una sola instancia del servidor sobre el archivo local. No es una solución de producción.
+Se permite una sola instancia del servidor por base de datos. No es una solución de producción.
 
 OpenAPI es la definición estructurada; este documento explica decisiones. La colección Postman
 se genera del contrato y añade aserciones de regresión. No se publica ningún recurso externo.

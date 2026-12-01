@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UTEZ Wallet · Panel</title>
+  <link rel="stylesheet" href="panel.css?v=3">
+</head>
+<body>
+  <header>
+    <h1><span>UTEZ</span> / WALLET · Panel</h1>
+    <p id="connection" role="status"></p>
+    <button id="logout" class="ghost" hidden>Cerrar sesión</button>
+  </header>
+
+  <form id="login" class="card">
+    <h2>Acceso de administrador</h2>
+    <label>Usuario <input id="username" autocomplete="username" required></label>
+    <label>Contraseña <input id="password" type="password" autocomplete="current-password" required></label>
+    <button>Entrar</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+
+  <main id="panel" hidden>
+    <section class="card">
+      <h2>Monitor en vivo</h2>
+      <div id="latest" class="latest" aria-live="polite">Esperando actividad…</div>
+      <ul id="activity"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Caja de cafetería</h2>
+      <label>Caja <select id="register"></select></label>
+      <div id="builder">
+        <ul id="products"></ul>
+        <p class="total">Total <strong id="total">$0.00</strong></p>
+        <button id="send" disabled>Enviar cobro</button>
+      </div>
+      <div id="charge" hidden>
+        <ul id="charge-lines"></ul>
+        <p class="total">Total <strong id="charge-total"></strong></p>
+        <p id="charge-status" class="status" aria-live="polite"></p>
+        <button id="cancel" class="ghost">Cancelar cobro</button>
+        <button id="next">Nuevo cobro</button>
+      </div>
+      <p id="register-error" class="error" role="alert"></p>
+    </section>
+
+    <section class="card">
+      <h2>QR de terminales</h2>
+      <p class="hint">Respaldo sin NFC: el alumno lo escanea desde la app.</p>
+      <label>Terminal <select id="qr-terminal"></select></label>
+      <img id="terminal-qr" alt="" hidden>
+      <p id="terminal-qr-error" class="error" role="alert"></p>
+    </section>
+
+    <section class="card">
+      <h2>Validar QR del alumno</h2>
+      <p class="hint">Para el QR temporal que genera la app.</p>
+      <video id="video" playsinline muted hidden></video>
+      <button id="camera">Escanear con la cámara</button>
+      <label>O pega el contenido del QR <textarea id="qr-code" rows="3"></textarea></label>
+      <button id="inspect" class="ghost">Revisar código</button>
+      <div id="review" hidden>
+        <h3 id="review-title"></h3>
+        <p id="review-student"></p>
+        <ul id="review-lines"></ul>
+        <p id="review-status" class="status" aria-live="polite"></p>
+        <button id="confirm">Confirmar</button>
+      </div>
+      <p id="qr-error" class="error" role="alert"></p>
+    </section>
+  </main>
+
+  <script src="panel.js?v=3"></script>
+</body>
+</html>

@@ -1,5 +1,16 @@
 # Verificación de la primera entrega
 
+## Spring Boot, PostgreSQL y stickers NFC — 29 de noviembre de 2026 (preliminar)
+
+- Pruebas de Gradle sin fallos: 23 del núcleo, 8 del servidor contra PostgreSQL real y 2 del QR.
+- En un Galaxy A54: grabado de stickers, entrada y pago por NFC probados por el equipo.
+- Panel: validación de un acceso con QR pegado; la lectura de imagen se probó de forma automática.
+- Panel web (30 de noviembre): acceso, cobro, pago simulado, entrada y cancelación probados en navegador.
+- Antes del QR fijo y el autoservicio: 47 solicitudes de Postman sin fallos contra Spring Boot, incluidas las terminales NFC.
+- APK debug generado; Android Lint sin errores.
+- Pendiente: cámara de la laptop en el panel, QR y fotografía en el teléfono, y los ajustes del 30 de noviembre.
+
+
 ## Versión 0.2.0 — 11 de noviembre de 2026
 
 - APK debug generado desde la nueva carpeta con una compilación limpia.

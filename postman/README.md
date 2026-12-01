@@ -10,9 +10,22 @@ un acceso. Inactiva y reactiva al alumno inicial, crea un alumno temporal y lo d
 También crea y retira un producto de prueba, revisa un comprobante y prueba la revocación biométrica.
 No ejecutes solo el paso de inactivación si necesitas conservar el estatus activo.
 
+Usa una base de datos aparte para no modificar la de la demostración:
+
 ```powershell
-$env:WALLET_DATA_FILE = "$PWD/.tools/postman-wallet.json"
-.\gradlew.bat -PbackendOnly :server:run
+docker compose up -d --wait
+```
+
+```powershell
+docker compose exec db createdb -U wallet wallet_postman
+```
+
+```powershell
+$env:WALLET_DB_URL = 'jdbc:postgresql://127.0.0.1:5440/wallet_postman'
+```
+
+```powershell
+.\gradlew.bat -PbackendOnly :server:bootRun
 ```
 
 En otra terminal, con Postman CLI compatible con colecciones v3:

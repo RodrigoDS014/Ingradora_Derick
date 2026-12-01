@@ -18,6 +18,12 @@ import javax.crypto.spec.SecretKeySpec
 @Serializable data class StoredToken(val claims: TokenClaims, val consumed: Boolean = false)
 @Serializable data class Receipt(val key: String, val fingerprint: String, val result: TransactionResult)
 @Serializable data class StoredBiometricGrant(val id: String, val userId: String, val tokenHash: String, val expiresAt: Long)
+@Serializable data class StoredTerminal(val id: String, val name: String, val kind: TerminalKind,
+    val active: Boolean = true, val codeHash: String? = null, val qrCode: String? = null)
+private fun initialTerminals() = listOf(
+    StoredTerminal("entrada-principal", "Entrada principal", TerminalKind.ENTRADA),
+    StoredTerminal("caja-cafeteria", "Cafetería · Caja 1", TerminalKind.CAFETERIA),
+)
 private fun initialProducts() = listOf(
     Product("cafe", "Café americano", "Recién preparado · 250 ml", 2500),
     Product("sandwich", "Sándwich integral", "Jamón, queso y vegetales", 4500),
@@ -32,6 +38,8 @@ private fun initialProducts() = listOf(
     val products: List<Product> = initialProducts(),
     val audit: List<AuditEntry> = emptyList(),
     val biometricGrants: List<StoredBiometricGrant> = emptyList(),
+    val terminals: List<StoredTerminal> = initialTerminals(),
+    val charges: List<Charge> = emptyList(),
 )
 
 /** Save must complete atomically or throw. Engine publishes new state only after save succeeds. */
@@ -208,6 +216,16 @@ class WalletEngine(private val store: StateStore = MemoryStateStore(), private v
         admin(token); targetStudent(studentId)
         return state.movements.filter { it.studentId == studentId }.sortedByDescending { it.timestamp }.take(100)
     }
+    @Synchronized fun requireAdmin(token: String) { admin(token) }
+    /** Últimos movimientos de todos los alumnos, del más reciente al más antiguo. */
+    @Synchronized fun recentActivity(token: String): List<ActivityEntry> {
+        admin(token)
+        val owners = state.accounts.associate { it.profile.id to it.profile }
+        return state.movements.asReversed().sortedByDescending { it.timestamp }.take(50).map {
+            val owner = owners.getValue(it.studentId)
+            ActivityEntry(it, owner.name, owner.username)
+        }
+    }
     @Synchronized fun audit(token: String, studentId: String? = null): List<AuditEntry> {
         admin(token)
         return state.audit.asReversed().filter { studentId == null || (it.targetType == "ALUMNO" && it.targetId == studentId) }.take(200)
@@ -334,21 +352,156 @@ class WalletEngine(private val store: StateStore = MemoryStateStore(), private v
             tokens = state.tokens.map { if (it.claims.id == claims.id) it.copy(consumed = true) else it }))
         return movement
     }
+    private fun StoredTerminal.view() = Terminal(id, name, kind, active, codeHash != null)
+    private fun terminal(terminalId: String) = state.terminals.find { it.id == terminalId }
+        ?: fail(404, "NOT_FOUND", "Terminal no encontrada")
+    /** Identifica la terminal por el código leído; indica si vino del QR fijo o del sticker. */
+    private fun scanned(code: String): Pair<StoredTerminal, Boolean> {
+        if (!StickerCodes.isValid(code)) fail(422, "INVALID_STICKER", "Este código no es una terminal UTEZ")
+        val hash = tokenHash(code)
+        val byQr = state.terminals.find { it.qrCode == code }
+        val found = byQr ?: state.terminals.find { it.codeHash == hash }
+            ?: fail(404, "STICKER_UNKNOWN", "Sticker sin registrar o reemplazado")
+        if (!found.active) fail(409, "TERMINAL_INACTIVE", "Esta terminal está desactivada")
+        return found to (byQr != null)
+    }
+    private fun Charge.payable() = status == ChargeStatus.PENDIENTE && now() < createdAt + 300_000
+
+    @Synchronized fun terminals(token: String): List<Terminal> { admin(token); return state.terminals.map { it.view() } }
+    @Synchronized fun createTerminal(token: String, request: TerminalRequest): Terminal {
+        val actor = admin(token)
+        val name = request.name.trim()
+        if (name.length !in 3..60) fail(422, "INVALID_TERMINAL", "Escribe un nombre de 3 a 60 caracteres")
+        val created = StoredTerminal(id(), name, request.kind)
+        commit(state.copy(terminals = state.terminals + created,
+            audit = state.audit + auditEntry(actor, created.id, "TERMINAL", "ALTA", "$name · ${request.kind}")))
+        return created.view()
+    }
+    /** Registra el sticker que representa a la terminal; el anterior deja de funcionar. */
+    @Synchronized fun linkSticker(token: String, terminalId: String, request: StickerRequest): Terminal {
+        val actor = admin(token); val old = terminal(terminalId)
+        if (!StickerCodes.isValid(request.code)) fail(422, "INVALID_STICKER", "Este sticker no es una terminal UTEZ")
+        val hash = tokenHash(request.code)
+        if (state.terminals.any { it.codeHash == hash && it.id != terminalId })
+            fail(409, "STICKER_IN_USE", "Este sticker ya pertenece a otra terminal")
+        if (old.codeHash == hash) return old.view()
+        val updated = old.copy(codeHash = hash)
+        commit(state.copy(terminals = state.terminals.map { if (it.id == terminalId) updated else it },
+            audit = state.audit + auditEntry(actor, terminalId, "TERMINAL", "STICKER", "${old.name} · sticker registrado")))
+        return updated.view()
+    }
+    @Synchronized fun setTerminalActive(token: String, terminalId: String, active: Boolean): Terminal {
+        val actor = admin(token); val old = terminal(terminalId)
+        if (old.active == active) return old.view()
+        val updated = old.copy(active = active)
+        commit(state.copy(terminals = state.terminals.map { if (it.id == terminalId) updated else it },
+            charges = state.charges.map { if (!active && it.terminalId == terminalId && it.status == ChargeStatus.PENDIENTE) it.copy(status = ChargeStatus.CANCELADO) else it },
+            audit = state.audit + auditEntry(actor, terminalId, "TERMINAL", "ESTATUS", "${old.name} · ${if (active) "activada" else "desactivada"}")))
+        return updated.view()
+    }
+    @Synchronized fun terminalQr(token: String, terminalId: String): TerminalQr {
+        admin(token); val old = terminal(terminalId)
+        old.qrCode?.let { return TerminalQr(old.view(), it) }
+        val code = StickerCodes.generate()
+        commit(state.copy(terminals = state.terminals.map { if (it.id == terminalId) it.copy(qrCode = code) else it }))
+        return TerminalQr(old.view(), code)
+    }
+    /** Cada caja tiene un solo cobro pendiente: preparar otro cancela el anterior. */
+    @Synchronized fun createCharge(token: String, terminalId: String, request: ChargeRequest): Charge {
+        admin(token); val target = terminal(terminalId)
+        if (target.kind != TerminalKind.CAFETERIA) fail(422, "NOT_A_REGISTER", "Solo las cajas de cafetería pueden cobrar")
+        if (!target.active) fail(409, "TERMINAL_INACTIVE", "Esta terminal está desactivada")
+        val lines = orderLines(request.items)
+        val charge = Charge(id(), terminalId, lines, lines.sumOf { it.unitPriceCents * it.quantity }, now())
+        commit(state.copy(charges = state.charges.map {
+            if (it.terminalId == terminalId && it.status == ChargeStatus.PENDIENTE) it.copy(status = ChargeStatus.CANCELADO) else it
+        } + charge))
+        return charge
+    }
+    @Synchronized fun latestCharge(token: String, terminalId: String): ChargeResponse {
+        admin(token); terminal(terminalId)
+        return ChargeResponse(state.charges.lastOrNull { it.terminalId == terminalId })
+    }
+    @Synchronized fun cancelCharge(token: String, terminalId: String) {
+        admin(token); terminal(terminalId)
+        if (state.charges.none { it.terminalId == terminalId && it.status == ChargeStatus.PENDIENTE }) return
+        commit(state.copy(charges = state.charges.map {
+            if (it.terminalId == terminalId && it.status == ChargeStatus.PENDIENTE) it.copy(status = ChargeStatus.CANCELADO) else it
+        }))
+    }
+    /** El alumno acerca su celular al sticker, o escanea el QR fijo, de una terminal. */
+    @Synchronized fun tap(token: String, request: StickerRequest): TapResult {
+        val user = student(token)
+        val (target, byQr) = scanned(request.code)
+        if (target.kind == TerminalKind.CAFETERIA)
+            return TapResult(target.view(), user.name, charge = state.charges.lastOrNull { it.terminalId == target.id && it.payable() })
+        val movement = accessMovement(user, if (byQr) "QR_FIJO" else "NFC", "Acceso aprobado · ${target.name}")
+        commit(state.copy(movements = state.movements + movement))
+        return TapResult(target.view(), user.name, access = movement)
+    }
+    /** Exige el código de la caja: solo paga quien leyó la caja de ese cobro. */
+    @Synchronized fun payCharge(token: String, chargeId: String, request: StickerRequest, key: String): TransactionResult {
+        val user = student(token)
+        val receipt = receiptKey(user.id, key)
+        val fingerprint = "nfc:$chargeId"
+        replay(receipt, fingerprint)?.let { return it }
+        val (target, byQr) = scanned(request.code)
+        val charge = state.charges.find { it.id == chargeId && it.terminalId == target.id }
+            ?: fail(404, "NOT_FOUND", "Cobro no encontrado en esta caja")
+        if (!charge.payable()) fail(409, "CHARGE_UNAVAILABLE", "El cobro ya se pagó, se canceló o venció")
+        if (charge.lines.any { line -> state.products.none { it.id == line.productId && it.available && !it.archived } })
+            fail(409, "PRODUCT_UNAVAILABLE", "Un producto del cobro ya no está disponible")
+        return purchase(user, charge.lines, charge.amountCents, byQr, receipt, fingerprint, charge.id)
+    }
+    /** Autoservicio: crea la orden con precios oficiales y la cobra en un solo paso. */
+    @Synchronized fun payCart(token: String, request: CartPaymentRequest, key: String): TransactionResult {
+        val user = student(token)
+        val receipt = receiptKey(user.id, key)
+        val fingerprint = "cart:${request.expectedAmountCents}:" +
+            request.items.sortedBy { it.productId }.joinToString(",") { "${it.productId}*${it.quantity}" }
+        replay(receipt, fingerprint)?.let { return it }
+        val (target, byQr) = scanned(request.code)
+        if (target.kind != TerminalKind.CAFETERIA) fail(422, "NOT_A_REGISTER", "Este código no es de una caja de cafetería")
+        val lines = orderLines(request.items)
+        val amount = lines.sumOf { it.unitPriceCents * it.quantity }
+        if (amount != request.expectedAmountCents) fail(409, "PRICE_CHANGED", "Los precios cambiaron. Revisa el total y confirma otra vez")
+        return purchase(user, lines, amount, byQr, receipt, fingerprint, null)
+    }
+    /** Descuenta el saldo y guarda orden, movimiento, comprobante y cobro en una sola operación. */
+    private fun purchase(user: UserProfile, lines: List<OrderLine>, amount: Long, byQr: Boolean, receipt: String,
+        fingerprint: String, chargeId: String?): TransactionResult {
+        if (user.balanceCents < amount) fail(409, "INSUFFICIENT_FUNDS", "Saldo insuficiente")
+        val balance = user.balanceCents - amount
+        val order = Order(id(), user.id, lines.map { OrderItem(it.productId, it.quantity) }, amount, now(), paid = true, lines = lines)
+        val movement = Movement(id(), user.id, MovementKind.COMPRA, lines.joinToString(" + ") { "${it.quantity}× ${it.name}" },
+            -amount, balance, now(), if (byQr) "QR_CAJA" else "NFC_CAJA", order.id)
+        val result = TransactionResult(movement, balance)
+        commit(state.withProfile(user.copy(balanceCents = balance)).copy(
+            movements = state.movements + movement, orders = state.orders + order,
+            charges = state.charges.map { if (it.id == chargeId) it.copy(status = ChargeStatus.PAGADO, studentName = user.name, movementId = movement.id) else it },
+            receipts = state.receipts + Receipt(receipt, fingerprint, result),
+        ))
+        return result
+    }
     @Synchronized fun createOrder(token: String, request: OrderRequest): Order {
         val actor = current(token); ready(actor)
         val user = if (actor.role == Role.ADMINISTRADOR) targetStudent(request.studentId ?: fail(422, "STUDENT_REQUIRED", "Selecciona un alumno"))
             else student(token).also { if (request.studentId != null && request.studentId != it.id) fail(403, "FORBIDDEN", "Solo puedes comprar para tu propia cuenta") }
         active(user)
-        if (request.items.isEmpty() || request.items.size > 20 || request.items.any { it.quantity !in 1..20 } || request.items.map { it.productId }.distinct().size != request.items.size)
+        val lines = orderLines(request.items)
+        val amount = lines.sumOf { it.unitPriceCents * it.quantity }
+        val order = Order(id(), user.id, request.items, amount, now(), lines = lines)
+        commit(state.copy(orders = state.orders + order)); return order
+    }
+    /** Valida el carrito y fija los precios oficiales del catálogo. */
+    private fun orderLines(items: List<OrderItem>): List<OrderLine> {
+        if (items.isEmpty() || items.size > 20 || items.any { it.quantity !in 1..20 } || items.map { it.productId }.distinct().size != items.size)
             fail(422, "INVALID_ITEMS", "Selecciona productos y cantidades válidos")
-        val lines = request.items.map { item ->
+        return items.map { item ->
             val product = state.products.find { it.id == item.productId && !it.archived } ?: fail(422, "PRODUCT_NOT_FOUND", "Producto no disponible")
             if (!product.available) fail(409, "PRODUCT_UNAVAILABLE", "${product.name} está agotado")
             OrderLine(product.id, product.name, item.quantity, product.priceCents)
         }
-        val amount = lines.sumOf { it.unitPriceCents * it.quantity }
-        val order = Order(id(), user.id, request.items, amount, now(), lines = lines)
-        commit(state.copy(orders = state.orders + order)); return order
     }
     @Synchronized fun approveOrder(token: String, orderId: String): TokenResponse {
         val user = student(token)

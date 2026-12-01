@@ -52,6 +52,43 @@ import kotlinx.serialization.Serializable
 @Serializable data class ApiError(val code: String, val message: String)
 class WalletException(val statusCode: Int, val code: String, override val message: String) : RuntimeException(message)
 
+/** Un sticker NFC representa un lugar (torniquete o caja); el celular del alumno lo lee. */
+@Serializable enum class TerminalKind { ENTRADA, CAFETERIA }
+@Serializable data class Terminal(val id: String, val name: String, val kind: TerminalKind,
+    val active: Boolean = true, val hasSticker: Boolean = false)
+@Serializable data class TerminalRequest(val name: String, val kind: TerminalKind)
+@Serializable data class TerminalActiveRequest(val active: Boolean)
+@Serializable data class StickerRequest(val code: String)
+@Serializable enum class ChargeStatus { PENDIENTE, PAGADO, CANCELADO }
+/** Cobro que la cafetería prepara en una caja; lo paga el alumno que acerque su celular. */
+@Serializable data class Charge(val id: String, val terminalId: String, val lines: List<OrderLine>, val amountCents: Long,
+    val createdAt: Long, val status: ChargeStatus = ChargeStatus.PENDIENTE,
+    val studentName: String? = null, val movementId: String? = null)
+@Serializable data class ChargeRequest(val items: List<OrderItem>)
+@Serializable data class ChargeResponse(val charge: Charge? = null)
+/** Respuesta al acercar el celular: en la entrada trae el acceso; en la caja, el cobro pendiente. */
+@Serializable data class TapResult(val terminal: Terminal, val studentName: String,
+    val access: Movement? = null, val charge: Charge? = null)
+
+/** Movimiento con el alumno al que pertenece, para el panel de monitoreo. */
+@Serializable data class ActivityEntry(val movement: Movement, val studentName: String, val username: String)
+
+/** El panel envía una foto de la cámara de la laptop y recibe el texto del QR, si hay uno. */
+@Serializable data class QrImageRequest(val imageBase64: String)
+@Serializable data class QrContent(val code: String? = null)
+
+/** Autoservicio: el alumno paga su carrito en la caja que leyó. El total confirmado evita cobrar otro precio. */
+@Serializable data class CartPaymentRequest(val code: String, val items: List<OrderItem>, val expectedAmountCents: Long)
+/** QR fijo de una terminal, para mostrarlo en el panel. */
+@Serializable data class TerminalQr(val terminal: Terminal, val code: String, val imageBase64: String = "")
+
+object StickerCodes {
+    private val format = Regex("utez-term:[A-Za-z0-9_-]{43}")
+    fun generate(): String = "utez-term:" + java.util.Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(ByteArray(32).also { java.security.SecureRandom().nextBytes(it) })
+    fun isValid(code: String) = format.matches(code)
+}
+
 object DemoAccounts {
     const val STUDENT = "20240001"
     const val STUDENT_PASSWORD = "Alumno123!"

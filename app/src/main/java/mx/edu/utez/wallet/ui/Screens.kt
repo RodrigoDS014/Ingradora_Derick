@@ -66,7 +66,7 @@ import mx.edu.utez.wallet.core.*
     }
 }
 
-@Composable fun HomeScreen(state: WalletUiState, vm: WalletViewModel, onShop: () -> Unit, onHistory: () -> Unit, onTopup: () -> Unit) {
+@Composable fun HomeScreen(state: WalletUiState, vm: WalletViewModel, onShop: () -> Unit, onHistory: () -> Unit, onTopup: () -> Unit, onTap: () -> Unit) {
     val user = requireNotNull(state.user)
     var selected by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -131,11 +131,12 @@ import mx.edu.utez.wallet.core.*
                     StatusPill(user.status == StudentStatus.ACTIVO)
                 }
                 if (selected == 0) {
-                    ActionButton("Mostrar QR de acceso", Icons.Outlined.QrCode2, !state.busy && user.status == StudentStatus.ACTIVO) { vm.accessQr() }
-                    OutlinedButton({ vm.simulateAccess() }, Modifier.fillMaxWidth(), enabled = !state.busy && user.status == StudentStatus.ACTIVO) { Text("Simular entrada sin sticker") }
-                    InfoBox("NFC físico pendiente de integrar cuando esté disponible el sticker. Esta prueba registra un acceso simulado.")
+                    // Disponible también si está inactivo: la terminal responde "Acceso denegado".
+                    ActionButton("Entrar con NFC o QR", Icons.Outlined.Badge, !state.busy, onTap)
+                    OutlinedButton({ vm.accessQr() }, Modifier.fillMaxWidth(), enabled = !state.busy && user.status == StudentStatus.ACTIVO) { Text("Mostrar QR de acceso") }
                 } else {
-                    ActionButton("Recargar saldo", Icons.Outlined.Add, !state.busy && user.status == StudentStatus.ACTIVO, onTopup)
+                    ActionButton("Pagar en caja con NFC o QR", Icons.Outlined.Badge, !state.busy && user.status == StudentStatus.ACTIVO, onTap)
+                    OutlinedButton(onTopup, Modifier.fillMaxWidth(), enabled = !state.busy && user.status == StudentStatus.ACTIVO) { Text("Recargar saldo") }
                     OutlinedButton(onShop, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Ir a cafetería de demostración") }
                 }
             }
@@ -151,9 +152,12 @@ import mx.edu.utez.wallet.core.*
     }
 }
 
-@Composable fun ShopScreen(state: WalletUiState, vm: WalletViewModel) {
-    var cart by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-    val total = state.products.sumOf { it.priceCents * (cart[it.id] ?: 0) }
+@Composable fun ShopScreen(state: WalletUiState, vm: WalletViewModel, payAtRegister: () -> Unit) {
+    val cart = state.cart
+    // Un producto que se agotó mientras estaba en el carrito no se cobra ni se pide.
+    val available = state.products.filter { it.available }.map { it.id }.toSet()
+    val selected = cart.filterKeys { it in available }
+    val total = state.products.sumOf { it.priceCents * (selected[it.id] ?: 0) }
     val active = state.user?.status == StudentStatus.ACTIVO
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { SectionTitle("Un descanso sabe bien", "Cafetería de demostración · precios en MXN") }
@@ -175,9 +179,9 @@ import mx.edu.utez.wallet.core.*
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     val quantity = cart[product.id] ?: 0
-                    IconButton({ cart = cart + (product.id to (quantity - 1)) }, enabled = !state.busy && quantity > 0) { Icon(Icons.Outlined.Remove, "Quitar ${product.name}") }
+                    IconButton({ vm.setCart(product.id, quantity - 1) }, enabled = !state.busy && quantity > 0) { Icon(Icons.Outlined.Remove, "Quitar ${product.name}") }
                     Text(quantity.toString(), Modifier.padding(horizontal = 10.dp), fontWeight = FontWeight.Bold)
-                    IconButton({ cart = cart + (product.id to (quantity + 1)) }, enabled = !state.busy && active && product.available && quantity < 20) { Icon(Icons.Outlined.Add, "Agregar ${product.name}") }
+                    IconButton({ vm.setCart(product.id, quantity + 1) }, enabled = !state.busy && active && product.available && quantity < 20) { Icon(Icons.Outlined.Add, "Agregar ${product.name}") }
                 }
             }
         }
@@ -187,8 +191,10 @@ import mx.edu.utez.wallet.core.*
                     Text("Total del pedido", fontWeight = FontWeight.Bold)
                     Text(money(total), color = Mint, fontWeight = FontWeight.Bold)
                 }
-                ActionButton("Preparar compra de prueba", Icons.Outlined.ShoppingBag, !state.busy && active && total > 0) {
-                    vm.order(cart.filterValues { it > 0 }.map { OrderItem(it.key, it.value) })
+                ActionButton("Pagar en caja con NFC o QR", Icons.Outlined.Badge, !state.busy && active && total > 0, payAtRegister)
+                Text("Respaldo: genera un QR tuyo para que lo escanee la cafetería.", color = Muted, fontSize = 12.sp)
+                ActionButton("Preparar compra con mi QR", Icons.Outlined.ShoppingBag, !state.busy && active && total > 0) {
+                    vm.order(selected.map { OrderItem(it.key, it.value) })
                 }
                 state.order?.takeIf { it.studentId == state.user?.id }?.let { order ->
                     Text("Pedido ${order.id.take(8)} · ${money(order.amountCents)}", fontWeight = FontWeight.Bold)
@@ -271,13 +277,16 @@ import mx.edu.utez.wallet.core.*
     }
 }
 
-@Composable fun TerminalScreen(state: WalletUiState, vm: WalletViewModel, scan: () -> Unit) {
+@Composable fun TerminalScreen(state: WalletUiState, vm: WalletViewModel, scan: () -> Unit, newTerminal: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.review) {
         while(state.review != null) { now = System.currentTimeMillis(); if(now >= state.review.expiresAt) break; kotlinx.coroutines.delay(500) }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(22.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        SectionTitle("Terminal de pruebas", "Valida códigos del mismo servidor o de la misma demo local")
+        SectionTitle("Terminales NFC", "Cada sticker representa un torniquete o una caja")
+        state.terminals.forEach { TerminalCard(it, state, vm) }
+        OutlinedButton(newTerminal, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Nueva terminal") }
+        SectionTitle("Validar QR", "Códigos del mismo servidor o de la misma demo local")
         ActionButton("Escanear QR con cámara", Icons.Outlined.QrCodeScanner, !state.busy, scan)
         InfoBox("Escanea el QR del alumno o pega su contenido. Revisa los datos antes de confirmar.")
         PanelCard {
