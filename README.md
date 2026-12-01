@@ -1,7 +1,7 @@
 # UTEZ Student Wallet & Access Control
 
 Credencial estudiantil, monedero de cafetería y control de acceso en una sola app.
-El alumno consulta su saldo, compra con un QR temporal y entra con biometría; Control Escolar
+El alumno consulta su saldo, entra y paga con NFC o QR e inicia sesión con biometría; Control Escolar
 administra alumnos, catálogo y terminales; los stickers NFC simulan torniquetes y cajas. El dinero es ficticio.
 
 - **App móvil:** Android nativo, Kotlin y Jetpack Compose.
@@ -13,17 +13,17 @@ administra alumnos, catálogo y terminales; los stickers NFC simulan torniquetes
 
 | Matrícula | Nombre |
 | --- | --- |
-| _Pendiente_ | _Pendiente_ |
-
-## Probar la aplicación
+| 20253DS014 | Rodrigo Martinez Reyes |
+| 20253DS025 | Angel Uriel Jacobo Uriostegui |
 
 ## Probar la aplicación
 
 1. Abre **esta carpeta** en Android Studio y sincroniza Gradle.
 2. Usa JDK 25 para Gradle e instala Android SDK 36 y Build Tools 36.0.0 si el IDE lo solicita.
 3. Ejecuta el módulo `app` en un emulador o teléfono con Android 8.0 o posterior.
-4. Mantén activado **Demo en este dispositivo**. Pulsa Alumno o Administrador para
-   completar las credenciales y después Iniciar sesión.
+4. En la pantalla de inicio, el icono de **ajustes** (arriba a la derecha) abre el modo
+   desarrollador: dirección del servidor, **Probar conexión**, uso sin servidor y herramientas de
+   prueba. El icono de **llave** (abajo a la izquierda) rellena las cuentas de la tabla.
 
 | Cuenta | Usuario | Contraseña de prueba |
 | --- | --- | --- |
@@ -33,38 +33,28 @@ administra alumnos, catálogo y terminales; los stickers NFC simulan torniquetes
 
 El alumno inicial tiene $185.00 MXN ficticios. Las cuentas creadas por administrador
 empiezan con saldo cero y deben cambiar su contraseña temporal. Los cambios sobreviven
-al cierre de la app; borrar sus datos restablece la demo. Las contraseñas anteriores
-dejan de funcionar si las cambias. Son cuentas exclusivas de demostración.
+al reiniciar el servidor. Las contraseñas anteriores dejan de funcionar si las cambias.
+Son cuentas exclusivas de prueba.
 
 ## Funciones implementadas
 
-- Inicio de sesión y navegación según rol; cambio de contraseña inicial obligatorio.
-- Credencial y monedero seleccionables, saldo y estatus del alumno.
-- Directorio con búsqueda, filtros por carrera/estatus, alta, edición, inactivación y baja lógica.
-- Recargas simuladas con una tarjeta ficticia predefinida; no solicita datos bancarios reales.
-- Catálogo, carrito, revisión del importe, QR temporal y autoterminal para probar con un solo celular.
-- QR de acceso firmado y temporal, con validación de un uso en terminal administrativa.
-- Historial de compras, recargas y accesos; acceso y pago acercando el celular a stickers NFC.
-- Fotografía mediante la aplicación de cámara del dispositivo (miniatura JPEG para el prototipo).
-- Modo Servidor con URL configurable. Los errores de red nunca cambian una compra a modo local.
+- Inicio de sesión con contraseña o biometría y navegación según rol; cambio de contraseña inicial.
+- Credencial y monedero, saldo, estatus, historial y comprobantes del alumno.
+- Entrada y pago leyendo una terminal con NFC o con su QR fijo; carrito de autoservicio.
+- QR temporal del alumno (45 segundos, un solo uso) como respaldo.
+- Control escolar: alta, consulta, edición, inactivación y baja lógica de alumnos; auditoría.
+- Cafetería: alta, edición, disponibilidad y retiro de productos; cobro de mostrador.
+- Fotografía con la cámara del dispositivo y recargas simuladas (sin datos bancarios reales).
+- Panel web en la laptop: monitor en vivo, caja y validación de QR.
 
-## Probar la versión 0.2
+## Uso rápido
 
-- **Biometría en tu teléfono:** registra una huella en los ajustes de Android. Entra con
-  contraseña, abre **Perfil → Activar biometría** y acepta el diálogo de Android. Pulsa
-  **Bloquear y probar biometría** y luego **Entrar con biometría**. Funciona en Demo,
-  sin internet ni servidor. Si el teléfono no admite biometría fuerte, usa la contraseña.
-  **Cerrar sesión y olvidar acceso** elimina el permiso guardado para esa cuenta.
-- **QR con cámara:** inicia el servidor local y conecta los dos teléfonos a la misma API.
-  En uno, el alumno genera un QR de acceso o compra. En el otro, el administrador abre
-  **Terminal → Escanear QR con cámara**. La app muestra la finalidad, el alumno y el
-  total si es un cobro. Confirma para usar el QR. El pegado manual sigue disponible.
-- **Administración:** en **Alumnos**, abre **Historial y cambios** para ver movimientos,
-  estatus y autor de los cambios. **Restablecer clave** asigna una contraseña temporal y
-  revoca las sesiones y los accesos biométricos anteriores del alumno.
-- **Cafetería:** el administrador gestiona nombre, precio y disponibilidad en **Catálogo**.
-  El alumno ve los artículos agotados y puede consultar o compartir comprobantes desde
-  **Historial**. Los cambios de precio no alteran comprobantes anteriores.
+- **Biometría:** entrar con contraseña, abrir **Perfil → Activar biometría** y aceptar el diálogo.
+  Después aparece **Entrar con biometría** en el inicio. **Cerrar sesión y olvidar acceso** la elimina.
+- **QR del alumno:** **Inicio → Mostrar QR de acceso**, o **Cafetería → Preparar compra con mi QR**.
+  El administrador lo escanea en **Terminales → Escanear QR con cámara** o en el panel web.
+- **Administración:** en **Alumnos**, **Historial y cambios** muestra movimientos y autor de los
+  cambios; **Restablecer clave** asigna una temporal y revoca sesiones y accesos biométricos.
 
 ## Ejecutar el servidor
 
@@ -95,7 +85,7 @@ Activa **Depuración USB** en el teléfono, conéctalo y ejecuta:
 & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:8080 tcp:8080
 ```
 
-En la app desactiva **Demo en este dispositivo** y usa `http://127.0.0.1:8080`.
+En el modo desarrollador de la app usa `http://127.0.0.1:8080`.
 Hay que repetir el comando si se desconecta el cable. En un emulador usa `http://10.0.2.2:8080`.
 
 Por Wi-Fi (o el punto de acceso del celular), sin cable:
@@ -118,19 +108,15 @@ Cada sticker simula un lugar y el celular del alumno es su credencial y monedero
 Hay dos terminales iniciales (entrada y caja) y se pueden crear más.
 
 **Preparación (administrador, con un celular con NFC):** en **Terminales → Grabar sticker**,
-acerca el sticker de cada terminal.
+acercar el sticker de cada terminal.
 
-**Torniquete:** el alumno abre **Inicio → Entrar acercando al torniquete** y acerca su celular.
-Aparece **Pase** y se registra la entrada, o **Acceso denegado** si está inactivo.
+**Torniquete:** el alumno abre **Inicio → Entrar con NFC o QR** y acerca su celular. Aparece
+**Pase** y se registra la entrada, o **Acceso denegado** si está inactivo.
 
-**Cafetería:** el alumno pide en el mostrador. El administrador abre
-**Terminales → Cobrar en esta caja**, elige productos y pulsa **Enviar cobro**. El alumno
-selecciona su tarjeta de monedero, pulsa **Pagar acercando a la caja**, acerca el celular,
-revisa el total y confirma con su huella (o con el botón si no tiene biometría disponible).
-La caja muestra quién pagó. El cobro vence en 5 minutos.
-
-La caja necesita otro dispositivo conectado al mismo servidor, por ejemplo un emulador en la
-laptop. Con un solo celular también se puede en modo Demo, cambiando de cuenta.
+**Cafetería (mostrador):** la caja (panel web o **Terminales → Cobrar en esta caja**) elige
+productos y pulsa **Enviar cobro**. El alumno abre su tarjeta de monedero, pulsa **Pagar en caja
+con NFC o QR**, lee la caja, revisa el total y confirma con su huella (o con el botón si no hay
+biometría disponible). El cobro vence en 5 minutos.
 
 El sticker guarda un identificador aleatorio y el servidor solo conserva su SHA-256.
 Se recomiendan etiquetas NTAG213/215. Un sticker puede copiarse y no demuestra presencia
@@ -153,7 +139,7 @@ administrador. La laptop hace de cafetería y pantalla de monitoreo:
 ## Respaldo sin NFC y autoservicio
 
 - **QR fijo:** en el panel, **QR de terminales** muestra el de cada torniquete o caja. El alumno
-  pulsa **Entrar** o **Pagar en caja con NFC o QR** y luego **Escanear el QR de la terminal**.
+  pulsa **Entrar con NFC o QR** o **Pagar en caja con NFC o QR** y luego **Escanear el QR de la terminal**.
   No anula los stickers. Puede fotografiarse, igual que un sticker puede copiarse.
 - **Autoservicio:** el alumno arma su carrito y paga leyendo la caja. Si además hay un cobro del
   mostrador, la app pregunta cuál pagar.
@@ -203,24 +189,19 @@ Prefijo `/api/v1` (excepto `/health`). Salvo los inicios de sesión, usan
 | `GET, POST, DELETE /admin/terminals/{id}/charge` | Cobro de caja |
 | `GET, POST /admin/products`; `PUT, DELETE /admin/products/{id}` | Catálogo de cafetería |
 
-Los modos Demo y Servidor tienen **datos independientes**. Dos demos en distintos
-teléfonos no pueden validar los códigos entre sí. El servidor puede funcionar sin
-internet externo si teléfonos y computadora comparten una red local.
+El modo **sin servidor** (en el modo desarrollador) guarda datos solo en el teléfono, separados
+de los del servidor. El servidor funciona sin internet si el teléfono y la laptop comparten red.
 
 ## Recorridos para la exposición
 
-**Alumno:** iniciar sesión → seleccionar monedero → recargar → cafetería → agregar productos
-→ preparar compra → revisar importe → autorizar QR → pagar en autoterminal → revisar historial.
+**Alumno:** iniciar sesión → activar biometría → entrar con NFC → cafetería → armar carrito →
+pagar leyendo la caja → confirmar con huella → revisar comprobante e historial.
 
 **Control escolar:** entrar como administrador → registrar alumno → iniciar sesión con su
 matrícula → cambiar contraseña temporal → volver a administrador → inactivar → comprobar
-que no se permiten recargas, compras ni accesos.
+"Acceso denegado" → reactivar.
 
-**QR con dos dispositivos:** ambos en modo Servidor → alumno crea QR → copia el contenido
-o lo comparte al portapapeles del dispositivo de pruebas → administrador lo pega en Terminal.
-La vigencia es de 45 segundos. También puedes usar el botón Escanear QR con cámara en Terminal.
-En un mismo celular puedes copiar el QR de acceso, cerrar el diálogo, cerrar sesión y
-entrar como administrador antes de que venza. La autoterminal evita ese cambio para las compras.
+La guía completa antes de presentar está en `docs/GUIA_PRESENTACION.md`.
 
 ## Estructura
 
@@ -249,12 +230,11 @@ Los resultados y el alcance de las comprobaciones realizadas están en `docs/VER
 
 - La base es PostgreSQL local para una sola instancia del servidor; las reglas se ejecutan
   en memoria y cada operación se guarda en una transacción.
-- El modo teléfono a teléfono por NFC (HCE) está escrito pero no está conectado a la app.
 - Un rol de cafetería separado del administrador, si el equipo lo necesita.
-- La demo local funciona sin internet. El modo Servidor **no implementa acceso offline
-  provisional** ni sincronización de eventos: sin servidor disponible, no autoriza operaciones.
+- Con servidor **no hay acceso offline** ni sincronización de eventos: sin conexión no se
+  autorizan operaciones.
 - Expirar y consumir QR reduce la reutilización; una captura podría ser usada primero
-  mientras siga vigente. La simulación de acceso no demuestra presencia física.
+  mientras siga vigente. Leer un sticker o un QR no demuestra presencia física.
 - Recargas y cobros son de prueba; no hay pasarela ni integración bancaria.
 - Antes de un uso real harían falta despliegue HTTPS, límites de solicitudes, respaldo,
   gestión de secretos, auditoría y revisión del modelo de acceso físico.

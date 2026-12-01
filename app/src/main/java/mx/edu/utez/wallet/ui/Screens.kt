@@ -26,9 +26,11 @@ import mx.edu.utez.wallet.core.*
     biometricAvailable: Boolean = false, biometricLogin: () -> Unit = {}) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var demo by rememberSaveable { mutableStateOf(state.demo) }
-    var address by rememberSaveable { mutableStateOf(state.baseUrl) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    var developer by rememberSaveable { mutableStateOf(false) }
+    var accounts by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Spacer(Modifier.height(24.dp))
         Surface(color = Mint.copy(alpha = .13f), shape = RoundedCornerShape(20.dp)) {
             Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.padding(18.dp).size(34.dp), tint = Mint)
@@ -44,26 +46,29 @@ import mx.edu.utez.wallet.core.*
             }
             Field(username, { username = it }, "Matrícula o usuario", enabled = !state.busy)
             Field(password, { password = it }, "Contraseña", password = true, enabled = !state.busy)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Demo en este dispositivo", fontWeight = FontWeight.SemiBold)
-                    Text(if (demo) "Funciona sin servidor ni internet" else "Conectar al servidor del equipo", color = Muted, fontSize = 12.sp)
-                }
-                Switch(demo, { demo = it }, enabled = !state.busy)
-            }
-            if (!demo) Field(address, { address = it }, "Dirección del servidor", supporting = "Emulador: 10.0.2.2 · Celular: IP de tu computadora", enabled = !state.busy)
             ActionButton(if (state.busy) "Iniciando sesión…" else "Iniciar sesión", Icons.Outlined.ArrowForward,
-                enabled = !state.busy && username.isNotBlank() && password.isNotEmpty() && (demo || address.isNotBlank())) {
-                vm.login(username, password, demo, address)
+                enabled = !state.busy && username.isNotBlank() && password.isNotEmpty()) {
+                vm.login(username, password, state.demo, state.baseUrl)
             }
         }
-        Text("CUENTAS DE DEMOSTRACIÓN", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ username = DemoAccounts.STUDENT; password = DemoAccounts.STUDENT_PASSWORD }, Modifier.weight(1f), enabled = !state.busy) { Text("Alumno") }
-            OutlinedButton({ username = DemoAccounts.ADMIN; password = DemoAccounts.ADMIN_PASSWORD }, Modifier.weight(1f), enabled = !state.busy) { Text("Administrador", fontSize = 12.sp) }
-        }
-        InfoBox("Prototipo escolar · Las recargas y compras son simuladas. Los datos de la demo y del servidor se guardan por separado.")
+        if (state.demo) InfoBox("Modo sin servidor activado. Cámbialo en el ajuste de la esquina superior.", true)
     }
+    // Cuentas de acceso rápido, discretas y fuera del contenido desplazable.
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconButton({ accounts = !accounts }) { Icon(Icons.Outlined.Key, "Cuentas de acceso rápido", tint = Muted.copy(alpha = .45f)) }
+        if (accounts) {
+            Button({ username = DemoAccounts.STUDENT; password = DemoAccounts.STUDENT_PASSWORD; accounts = false }, enabled = !state.busy) { Text("Alumno") }
+            Button({ username = DemoAccounts.ADMIN; password = DemoAccounts.ADMIN_PASSWORD; accounts = false }, enabled = !state.busy) { Text("Administrador") }
+        }
+    }
+    }
+    // Acceso discreto a los ajustes de conexión.
+    IconButton({ developer = true }, Modifier.align(Alignment.TopEnd).padding(8.dp), enabled = !state.busy) {
+        Icon(Icons.Outlined.Settings, "Modo desarrollador", tint = Muted.copy(alpha = .6f))
+    }
+    }
+    if (developer) DeveloperDialog(state, vm) { developer = false }
 }
 
 @Composable fun HomeScreen(state: WalletUiState, vm: WalletViewModel, onShop: () -> Unit, onHistory: () -> Unit, onTopup: () -> Unit, onTap: () -> Unit) {
@@ -137,7 +142,7 @@ import mx.edu.utez.wallet.core.*
                 } else {
                     ActionButton("Pagar en caja con NFC o QR", Icons.Outlined.Badge, !state.busy && user.status == StudentStatus.ACTIVO, onTap)
                     OutlinedButton(onTopup, Modifier.fillMaxWidth(), enabled = !state.busy && user.status == StudentStatus.ACTIVO) { Text("Recargar saldo") }
-                    OutlinedButton(onShop, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Ir a cafetería de demostración") }
+                    OutlinedButton(onShop, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Ir a la cafetería") }
                 }
             }
         }
@@ -160,8 +165,8 @@ import mx.edu.utez.wallet.core.*
     val total = state.products.sumOf { it.priceCents * (selected[it.id] ?: 0) }
     val active = state.user?.status == StudentStatus.ACTIVO
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item { SectionTitle("Un descanso sabe bien", "Cafetería de demostración · precios en MXN") }
-        item { InfoBox("Compra simulada. Saldo disponible: ${money(state.user?.balanceCents ?: 0)}") }
+        item { SectionTitle("Un descanso sabe bien", "Cafetería · precios en MXN") }
+        item { InfoBox("Saldo disponible: ${money(state.user?.balanceCents ?: 0)}") }
         items(state.products, key = { it.id }) { product ->
             PanelCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,7 +291,7 @@ import mx.edu.utez.wallet.core.*
         SectionTitle("Terminales NFC", "Cada sticker representa un torniquete o una caja")
         state.terminals.forEach { TerminalCard(it, state, vm) }
         OutlinedButton(newTerminal, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Nueva terminal") }
-        SectionTitle("Validar QR", "Códigos del mismo servidor o de la misma demo local")
+        SectionTitle("Validar QR", "Escanea o pega el código del alumno")
         ActionButton("Escanear QR con cámara", Icons.Outlined.QrCodeScanner, !state.busy, scan)
         InfoBox("Escanea el QR del alumno o pega su contenido. Revisa los datos antes de confirmar.")
         PanelCard {
@@ -300,13 +305,12 @@ import mx.edu.utez.wallet.core.*
                 if(review.purpose == "PAYMENT") Text("Total: ${money(review.amountCents)}", style = MaterialTheme.typography.titleLarge, color = Mint)
                 val remaining = ((review.expiresAt - now + 999) / 1000).coerceAtLeast(0)
                 Text(if(remaining > 0) "Vigente por ${remaining}s" else "QR vencido; solicita uno nuevo", color = if(remaining > 0) Mint else Warning)
-                ActionButton(if(review.purpose == "ACCESS") "Confirmar acceso" else "Confirmar cobro simulado", Icons.Outlined.Verified,
+                ActionButton(if(review.purpose == "ACCESS") "Confirmar acceso" else "Confirmar cobro", Icons.Outlined.Verified,
                     !state.busy && remaining > 0) { if(review.purpose == "ACCESS") vm.redeemAccess(state.terminalCode) else vm.pay(state.terminalCode) }
             }
         }
-        InfoBox("Para probar entre dos celulares, ambos deben usar el modo Servidor y la misma dirección. Dos demos locales tienen datos independientes.", true)
         PanelCard {
-            Text("Validaciones del servidor", fontWeight = FontWeight.Bold)
+            Text("Validaciones", fontWeight = FontWeight.Bold)
             Text("Alumno activo · QR firmado y vigente · un solo uso · saldo suficiente · cobro sin duplicados", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -342,8 +346,8 @@ import mx.edu.utez.wallet.core.*
                 if(!biometricAvailable) OutlinedButton(configureBiometric, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Abrir ajustes de seguridad") }
             }
         }
-        InfoBox(if(state.demo) "Demo local: los cambios se conservan en este dispositivo. No necesitas Oracle ni servidor." else "Conectado al servidor del equipo. Las operaciones financieras requieren conexión.")
+        if(state.demo) InfoBox("Modo sin servidor: los datos se guardan solo en este teléfono.", true)
         OutlinedButton(logout, Modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = !state.busy) { Text("Cerrar sesión y olvidar acceso", color = Danger) }
-        Text("UTEZ Student Wallet & Access Control\nPrototipo académico · v0.2.0", color = Muted, fontSize = 11.sp)
+        Text("UTEZ Student Wallet & Access Control\nVersión 1.0 · Proyecto académico, sin cargos reales", color = Muted, fontSize = 11.sp)
     }
 }

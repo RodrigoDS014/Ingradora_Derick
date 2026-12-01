@@ -2,7 +2,6 @@ package mx.edu.utez.wallet.sensors.nfc
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.provider.Settings
 
@@ -14,9 +13,6 @@ object NfcPermissionsHandler {
         val adapter = NfcAdapter.getDefaultAdapter(context) ?: return NfcStatus.UNSUPPORTED
         return if (adapter.isEnabled) NfcStatus.ENABLED else NfcStatus.DISABLED
     }
-
-    fun isHceSupported(context: Context): Boolean =
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)
 
     fun settingsIntent(): Intent = Intent(Settings.ACTION_NFC_SETTINGS)
 }

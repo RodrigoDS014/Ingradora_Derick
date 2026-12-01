@@ -1,6 +1,9 @@
 package mx.edu.utez.wallet.ui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +46,17 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private fun remember(demo: Boolean, baseUrl: String) {
         settings.edit().putBoolean("demo", demo).putString("baseUrl", baseUrl).apply()
     }
+    /** Muestra opciones que solo sirven para probar, como pagar en el mismo teléfono. */
+    var devTools by mutableStateOf(settings.getBoolean("devTools", false))
+        private set
+    /** Se guarda desde el modo desarrollador, antes de iniciar sesión. */
+    fun saveConnection(localOnly: Boolean, baseUrl: String, tools: Boolean) {
+        val address = baseUrl.trim().trimEnd('/')
+        remember(localOnly, address)
+        settings.edit().putBoolean("devTools", tools).apply()
+        devTools = tools
+        mutable.update { it.copy(demo = localOnly, baseUrl = address) }
+    }
     // Cambia con cada acción: una consulta automática anterior ya no debe sobrescribir la pantalla.
     private var generation = 0
     val state = mutable.asStateFlow()
@@ -60,7 +74,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 val message = when (error) {
                     is WalletException -> error.message
-                    is java.io.IOException -> "No se pudo conectar. Revisa el servidor y la dirección; tus datos no se cambiaron a modo demo."
+                    is java.io.IOException -> "No se pudo conectar con el servidor. Revisa tu conexión."
                     else -> error.message ?: "No se pudo completar la operación"
                 }
                 mutable.update { it.copy(message = message) }
@@ -101,7 +115,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 mutable.update { it.copy(user = me, products = products, movements = movements) }
                 if (access != null) mutable.update { it.copy(qr = null, accessApproved = access) }
                 if (purchase != null) {
-                    mutable.update { it.copy(qr = null, order = null, cart = emptyMap(), message = "Compra simulada aprobada") }
+                    mutable.update { it.copy(qr = null, order = null, cart = emptyMap(), message = "Compra aprobada") }
                     val receipt = current.receipt(purchase.id)
                     if (!stale()) mutable.update { it.copy(receipt = receipt) }
                 }
@@ -181,10 +195,10 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val attempt = topupAttempt?.takeIf { it.first == amount } ?: (amount to UUID.randomUUID().toString()).also { topupAttempt = it }
         val result = repo().topup(amount, attempt.second)
         topupAttempt = null
-        mutable.update { it.copy(user = it.user?.copy(balanceCents = result.balanceCents), message = "Recarga simulada aprobada") }
+        mutable.update { it.copy(user = it.user?.copy(balanceCents = result.balanceCents), message = "Recarga aprobada") }
         done(); refreshData()
     }
-    fun simulateAccess() = action { repo().simulateAccess(); refreshData(); mutable.update { it.copy(message = "Acceso de prueba permitido · sin lectura NFC") } }
+    fun simulateAccess() = action { repo().simulateAccess(); refreshData(); mutable.update { it.copy(message = "Acceso registrado") } }
     fun accessQr() = action { val qr = repo().accessToken(); mutable.update { it.copy(qr = qr) } }
     fun order(items: List<OrderItem>, studentId: String? = null) = action {
         val order = repo().createOrder(items, studentId)
@@ -198,7 +212,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val result = repo().pay(value, attempt.second)
         paymentAttempt = null
         val fromCart = result.movement.orderId == mutable.value.order?.id
-        mutable.update { it.copy(qr = null, order = null, cart = if (fromCart) emptyMap() else it.cart, review = null, terminalCode = "", message = "Compra simulada aprobada",
+        mutable.update { it.copy(qr = null, order = null, cart = if (fromCart) emptyMap() else it.cart, review = null, terminalCode = "", message = "Compra aprobada",
             user = if(it.user?.role == Role.ALUMNO) it.user.copy(balanceCents = result.balanceCents) else it.user) }
         done()
         try {
@@ -326,7 +340,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 mutable.update { it.copy(tapError = "Sin conexión. Vuelve a confirmar; no se cobrará dos veces.") }; return
             }
         chargeAttempt = null
-        mutable.update { it.copy(tap = null, tapCode = "", message = "Compra simulada aprobada",
+        mutable.update { it.copy(tap = null, tapCode = "", message = "Compra aprobada",
             cart = if (fromCart) emptyMap() else it.cart, order = if (fromCart) null else it.order,
             user = it.user?.copy(balanceCents = result.balanceCents)) }
         try {

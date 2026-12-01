@@ -138,7 +138,7 @@ import kotlin.math.abs
     val rows = receipt.lines.map { "${it.quantity}× ${it.name} · ${money(it.quantity * it.unitPriceCents)}" }
     AlertDialog(dismiss, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("UTEZ WALLET · OPERACIÓN SIMULADA", color = Mint)
+            Text("UTEZ WALLET", color = Mint)
             Text("${receipt.studentName} · ${receipt.username}")
             Text(date(movement.timestamp), color = Muted)
             if (rows.isEmpty()) Text(movement.title) else rows.forEach { Text(it) }
@@ -151,7 +151,7 @@ import kotlin.math.abs
         dismissButton = {
             TextButton({
                 val details = (rows.ifEmpty { listOf(movement.title) }).joinToString("\n")
-                val content = "UTEZ Wallet · $title simulado\n${receipt.studentName} · ${receipt.username}\n${date(movement.timestamp)}\n$details\nTotal: $total\nFolio: ${movement.id}"
+                val content = "UTEZ Wallet · $title\n${receipt.studentName} · ${receipt.username}\n${date(movement.timestamp)}\n$details\nTotal: $total\nFolio: ${movement.id}"
                 context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content), "Compartir comprobante"))
             }) { Text("Compartir") }
         })

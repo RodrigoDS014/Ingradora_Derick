@@ -29,17 +29,11 @@ Rama local: `preliminar/spring-nfc`. Son una propuesta para revisarla en equipo.
 - Cada sticker representa un lugar (torniquete o caja), no a un alumno. El celular del alumno lo lee.
 - Se quitó el botón «Simular entrada sin sticker» de la app (la ruta de la API se conserva).
 
-### Sin usar todavía: decidir en equipo
+### Código retirado el 30 de noviembre
 
-| Código | Situación | Propuesta |
-| --- | --- | --- |
-| `HceService`, `HcePassStore`, `HcePassProtocol` | No está registrado en el manifest ni tiene XML de AID; requiere dos teléfonos con NFC | Quitarlo, o terminarlo después de la entrega |
-| `qr/QrScanner`, `qr/QrScannerView`, `qr/QrPermissionsHandler` | Repiten el escáner de `ui/QrScanner.kt`; no avisan si la cámara falla y usan una API obsoleta | Quitarlos |
-| `qr/QrGeneratorManager` | La app ya genera el QR en `ui/Components.kt` | Quitarlo |
-| `SensorModule`, `sensors/shared/validation/PassValidator` | Nadie los llama | Quitarlos, o usarlos desde el ViewModel |
-
-Conviene resolverlo antes de la entrega: en las preguntas individuales pueden pedir explicar
-cualquier archivo.
+No lo usaba la app: `HceService`, `HcePassStore`, `HcePassProtocol` (teléfono a teléfono, junto con
+la lectura IsoDep de `NfcReaderManager`), la carpeta `sensors/qr/` (la app usa `ui/QrScanner.kt`),
+`SensorModule` y `PassValidator`. Sigue disponible en el historial de Git.
 
 ## Servidor y base de datos
 
@@ -66,6 +60,9 @@ cualquier archivo.
 - QR fijo por terminal en el panel (`QrImages`), independiente del sticker.
 - Autoservicio: el carrito del alumno se paga leyendo la caja (`POST /terminals/pay-cart`).
 - `iniciar-wifi.ps1`: servidor accesible desde la zona Wi-Fi.
+
+- Interfaz sin textos de demostración (versión 1.0). El modo desarrollador y las cuentas de acceso
+  rápido quedan en iconos discretos del inicio; la app usa el servidor por defecto.
 
 ## Falta probar en el celular
 

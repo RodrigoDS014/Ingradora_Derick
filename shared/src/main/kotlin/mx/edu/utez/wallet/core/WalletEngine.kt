@@ -286,10 +286,10 @@ class WalletEngine(private val store: StateStore = MemoryStateStore(), private v
         val fingerprint = "topup:${request.amountCents}:${request.testCard}"
         replay(receipt, fingerprint)?.let { return it }
         if (request.amountCents !in 1000L..500000L) fail(422, "INVALID_AMOUNT", "Recarga entre $10 y $5,000 MXN")
-        if (request.testCard != "4242424242424242") fail(422, "TEST_CARD_ONLY", "Usa únicamente la tarjeta ficticia 4242 4242 4242 4242")
-        if (user.balanceCents > 10_000_000 - request.amountCents) fail(422, "BALANCE_LIMIT", "Se alcanzó el límite del monedero de demostración")
+        if (request.testCard != "4242424242424242") fail(422, "TEST_CARD_ONLY", "Tarjeta no admitida")
+        if (user.balanceCents > 10_000_000 - request.amountCents) fail(422, "BALANCE_LIMIT", "Se alcanzó el límite del monedero")
         val balance = user.balanceCents + request.amountCents
-        val movement = Movement(id(), user.id, MovementKind.RECARGA, "Recarga simulada · •••• 4242", request.amountCents, balance, now(), "TARJETA_PRUEBA")
+        val movement = Movement(id(), user.id, MovementKind.RECARGA, "Recarga · •••• 4242", request.amountCents, balance, now(), "TARJETA_PRUEBA")
         val result = TransactionResult(movement, balance)
         commit(state.withProfile(user.copy(balanceCents = balance)).copy(movements = state.movements + movement,
             receipts = state.receipts + Receipt(receipt, fingerprint, result)))
@@ -297,7 +297,7 @@ class WalletEngine(private val store: StateStore = MemoryStateStore(), private v
     }
     @Synchronized fun simulateAccess(token: String): Movement {
         val user = student(token)
-        val movement = accessMovement(user, "SIMULACION", "Acceso de prueba · entrada principal")
+        val movement = accessMovement(user, "SIMULACION", "Acceso · entrada principal")
         commit(state.copy(movements = state.movements + movement)); return movement
     }
     private fun accessMovement(user: UserProfile, method: String, title: String) = Movement(
@@ -347,7 +347,7 @@ class WalletEngine(private val store: StateStore = MemoryStateStore(), private v
         admin(token)
         val claims = claims(request.token, "ACCESS")
         val user = targetStudent(claims.studentId); active(user)
-        val movement = accessMovement(user, "QR", "Acceso aprobado · QR de prueba")
+        val movement = accessMovement(user, "QR", "Acceso aprobado · QR")
         commit(state.copy(movements = state.movements + movement,
             tokens = state.tokens.map { if (it.claims.id == claims.id) it.copy(consumed = true) else it }))
         return movement
@@ -554,7 +554,7 @@ class WalletEngine(private val store: StateStore = MemoryStateStore(), private v
             StoredAccount(student, Passwords.hash(DemoAccounts.STUDENT_PASSWORD)),
             StoredAccount(other, Passwords.hash(DemoAccounts.STUDENT_PASSWORD)),
             StoredAccount(administrator, Passwords.hash(DemoAccounts.ADMIN_PASSWORD))), movements = listOf(
-            Movement(id(), student.id, MovementKind.RECARGA, "Saldo inicial de demostración", 20000, 20000, now() - 86400000, "DEMO"),
+            Movement(id(), student.id, MovementKind.RECARGA, "Saldo inicial", 20000, 20000, now() - 86400000, "DEMO"),
             Movement(id(), student.id, MovementKind.COMPRA, "Agua natural", -1500, 18500, now() - 3600000, "DEMO")))
     }
 }

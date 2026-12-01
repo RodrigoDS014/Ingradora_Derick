@@ -23,16 +23,15 @@ import mx.edu.utez.wallet.core.*
     AlertDialog(onDismissRequest = { if (!state.busy) dismiss() }, title = { Text("Recargar monedero") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                InfoBox("Pago simulado · no se realizará ningún cargo bancario.")
                 Field(amount, { amount = it }, "Monto en MXN", numeric = true, enabled = !state.busy, supporting = "Entre $10 y $5,000 · máximo 2 decimales")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("50", "100", "200").forEach { preset -> FilterChip(amount == preset, { amount = preset }, { Text("$$preset") }, enabled = !state.busy) }
                 }
-                Text("Tarjeta ficticia · •••• 4242", fontWeight = FontWeight.Bold)
-                Text("Esta versión usa únicamente una tarjeta de prueba predefinida.", color = Muted)
+                Text("Tarjeta •••• 4242", fontWeight = FontWeight.Bold)
+                Text("Proyecto académico · sin cargos reales", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { Button({ vm.topup(requireNotNull(value), dismiss) }, enabled = !state.busy && value != null && value in 1000L..500000L) { Text("Simular recarga") } },
+        confirmButton = { Button({ vm.topup(requireNotNull(value), dismiss) }, enabled = !state.busy && value != null && value in 1000L..500000L) { Text("Recargar") } },
         dismissButton = { TextButton(dismiss, enabled = !state.busy) { Text("Cancelar") } })
 }
 
@@ -96,15 +95,16 @@ import mx.edu.utez.wallet.core.*
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (remaining > 0) QrImage(response.token) else InfoBox("Este QR venció. Cierra y genera uno nuevo.", true)
                 Text(if (remaining > 0) "Válido por ${remaining}s · un solo uso" else "Código vencido", color = if (remaining > 0) Mint else Warning)
-                Text(if(state.demo) "Válido solo en esta demo local." else "Válido en la terminal conectada al mismo servidor.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton({ scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UTEZ QR", response.token)))
-                    vm.notify("Contenido del QR copiado")
-                } }, Modifier.fillMaxWidth(), enabled = remaining > 0 && !state.busy) { Text("Copiar para terminal de pruebas") }
-                if (response.purpose == "PAYMENT") {
-                    state.order?.let { Text("Importe autorizado: ${money(it.amountCents)}", fontWeight = FontWeight.Bold) }
-                    InfoBox("La autoterminal permite completar la demostración con un solo celular.")
-                    ActionButton("Pagar en autoterminal demo", Icons.Outlined.CheckCircle, remaining > 0 && !state.busy) { vm.pay(response.token) }
+                Text(if(state.demo) "Válido solo en este teléfono." else "Muéstralo en la terminal para que lo escaneen.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (response.purpose == "PAYMENT") state.order?.let { Text("Importe autorizado: ${money(it.amountCents)}", fontWeight = FontWeight.Bold) }
+                // Solo con las herramientas de prueba del modo desarrollador.
+                if (vm.devTools) {
+                    OutlinedButton({ scope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("UTEZ QR", response.token)))
+                        vm.notify("Contenido del QR copiado")
+                    } }, Modifier.fillMaxWidth(), enabled = remaining > 0 && !state.busy) { Text("Copiar código") }
+                    if (response.purpose == "PAYMENT")
+                        ActionButton("Pagar en este teléfono", Icons.Outlined.CheckCircle, remaining > 0 && !state.busy) { vm.pay(response.token) }
                 }
             }
         },

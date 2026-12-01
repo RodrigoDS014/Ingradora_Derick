@@ -183,7 +183,7 @@ class MainActivity : FragmentActivity() {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("UTEZ", color = Mint, fontWeight = FontWeight.Black, letterSpacing = 2.sp, fontSize = 21.sp)
                     Text(" / WALLET", fontSize = 11.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
-                    Text(if(state.demo) "DEMO LOCAL" else "SERVIDOR", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    if(state.demo) Text("SIN SERVIDOR", color = Warning, fontSize = 9.sp, letterSpacing = 1.sp)
                     IconButton({ vm.refresh() }, enabled = !state.busy) { Icon(Icons.Outlined.Refresh, "Actualizar datos", tint = Muted) }
                 }
                 if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Mint)

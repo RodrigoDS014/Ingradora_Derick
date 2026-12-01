@@ -13,6 +13,19 @@ class WalletRepository(private val demoEngine: WalletEngine, private val baseUrl
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var token = ""
     val isDemo get() = baseUrl == null
+    companion object {
+        /** Comprueba que en esa dirección responda el servidor. */
+        suspend fun check(baseUrl: String): Boolean = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = URI("${baseUrl.trim().trimEnd('/')}/health").toURL().openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 5000
+                    connection.responseCode == 200 && connection.inputStream.bufferedReader().use { "\"ok\"" in it.readText() }
+                } finally { connection.disconnect() }
+            }.getOrDefault(false)
+        }
+    }
     private suspend inline fun <reified T> operation(method: String, path: String, body: String? = null,
         key: String? = null, crossinline local: () -> T): T = withContext(Dispatchers.IO) {
         if (isDemo) return@withContext local()

@@ -31,6 +31,8 @@ object Icons {
         val People = icon("People", "M5,6A3,3 0,1 0,11,6A3,3 0,1 0,5,6M14,5A3,3 0,1 1,18,10M2,21V18Q8,12 14,18V21M16,15Q21,15 22,18V21")
         val QrCodeScanner = icon("Scanner", "M2,7V2H7M17,2H22V7M22,17V22H17M7,22H2V17", "M6,6H10V10H6ZM14,6H18V10H14ZM6,14H10V18H6ZM14,14H18V18H14Z")
         val Refresh = icon("Refresh", "M20,8A8,8 0,1 0,20,16M20,3V8H15")
+        val Settings = icon("Settings", "M9,12A3,3 0,1 0,15,12A3,3 0,1 0,9,12", "M10,2H14L14.5,5L17,6L19.5,4.5L21.5,8L19,10V14L21.5,16L19.5,19.5L17,18L14.5,19L14,22H10L9.5,19L7,18L4.5,19.5L2.5,16L5,14V10L2.5,8L4.5,4.5L7,6L9.5,5Z")
+        val Key = icon("Key", "M3,12A4.5,4.5 0,1 0,12,12A4.5,4.5 0,1 0,3,12", "M12,12H21V16M17,12V15")
         val CheckCircle = icon("CheckCircle", "M3,12A9,9 0,1 0,21,12A9,9 0,1 0,3,12M7,12L11,16L17,8")
     }
     private fun icon(name: String, vararg paths: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {

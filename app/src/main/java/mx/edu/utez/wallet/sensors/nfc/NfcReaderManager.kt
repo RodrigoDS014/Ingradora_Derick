@@ -5,7 +5,6 @@ import android.app.Activity
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.TagLostException
-import android.nfc.tech.IsoDep
 import android.nfc.tech.Ndef
 import android.os.Handler
 import android.os.Looper
@@ -14,7 +13,7 @@ import mx.edu.utez.wallet.sensors.shared.models.SensorError
 import mx.edu.utez.wallet.sensors.shared.models.SensorResult
 
 /**
- * Lector NFC para etiquetas NDEF y dispositivos HCE.
+ * Lector NFC para etiquetas NDEF (los stickers de las terminales).
  */
 class NfcReaderManager {
 
@@ -93,12 +92,6 @@ class NfcReaderManager {
                 return readNdef(ndef)
             }
 
-            val isoDep = IsoDep.get(tag)
-
-            if (isoDep != null) {
-                return readIsoDep(isoDep)
-            }
-
             SensorResult.Failure(
                 SensorError.UNSUPPORTED,
                 "Este tipo de tarjeta no es compatible"
@@ -160,58 +153,6 @@ class NfcReaderManager {
         } finally {
 
             runCatching { ndef.close() }
-        }
-    }
-
-    private fun readIsoDep(iso: IsoDep): SensorResult<String> {
-
-        return try {
-
-            iso.connect()
-            iso.timeout = 5000
-
-            val bytes = HcePassProtocol.readToken {
-                iso.transceive(it)
-            }
-
-            if (bytes == null) {
-
-                SensorResult.Failure(
-                    SensorError.INVALID_PAYLOAD,
-                    "El otro dispositivo no tiene un pase disponible o ya venció"
-                )
-
-            } else {
-
-                val token = String(bytes, Charsets.UTF_8)
-
-                if (token.isBlank()) {
-                    SensorResult.Failure(
-                        SensorError.INVALID_PAYLOAD,
-                        "El pase recibido está vacío"
-                    )
-                } else {
-                    SensorResult.Success(token)
-                }
-            }
-
-        } catch (e: TagLostException) {
-
-            SensorResult.Failure(
-                SensorError.IO,
-                "Se perdió el contacto entre los dispositivos"
-            )
-
-        } catch (_: Exception) {
-
-            SensorResult.Failure(
-                SensorError.IO,
-                "No se pudo leer el dispositivo HCE"
-            )
-
-        } finally {
-
-            runCatching { iso.close() }
         }
     }
 }
